@@ -1,7 +1,7 @@
 import { bankFor } from './words.js?v=20261123';
 import { emptyProfile } from './profile-data.js?v=banks-20261124';
 import { reconcileVocabulary } from './vocabulary.js?v=banks-20261124';
-import { beginScreen } from './lesson.js?v=banks-20261124';
+import { beginScreen } from './lesson.js?v=20261128';
 
 export const ACCOUNT_IDS = [...'ABCDEFG'];
 export const PROFILE_STORAGE = 'vocabulary-classroom-profiles-v1';
@@ -61,7 +61,7 @@ export function bankProgress(profile, reference, scopes = ['']) {
   const screened = new Set(profile.vocabulary.unfamiliar || []);
   const words = [...new Set(wordsInScopes(bank, scopes).map(word=>word.en))];
   const remaining = words.filter(word=>!studied.has(word));
-  return {bank, scopes, total:words.length, removed:words.length-remaining.length, remaining,
+  return {bank, scopes, words, total:words.length, removed:words.length-remaining.length, remaining,
     unseen:remaining.filter(word=>!screened.has(word)), unfamiliar:remaining.filter(word=>screened.has(word))};
 }
 
@@ -76,6 +76,19 @@ export function openedBanks(profile) {
     } catch { /* Ignore a legacy key that cannot identify a bank. */ }
   }
   return [...groups].map(([id, units])=>bankProgress(profile,id,[...units]));
+}
+
+export function vocabularyBanks(profile, kind) {
+  const selected=new Set(kind==='gold'?profile.learned:profile.review);
+  const covered=new Set();
+  const groups=openedBanks(profile).map(item=>{
+    const words=item.words.filter(word=>selected.has(word));
+    for(const word of words)covered.add(word);
+    return {bank:item.bank,scopes:item.scopes,words};
+  }).filter(item=>item.words.length);
+  const legacy=[...selected].filter(word=>!covered.has(word));
+  if(legacy.length)groups.push({bank:{id:'history-words',label:'旧记录（未标注词库）'},scopes:[],words:legacy});
+  return groups;
 }
 
 export function openProfiles(saved, legacy) {

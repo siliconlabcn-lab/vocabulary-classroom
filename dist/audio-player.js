@@ -1,7 +1,9 @@
+import { joinedWave, waveFromSamples, NORMAL_RATE } from './audio-sequence.js?v=20261128';
 let context;
 let generation = 0;
-let playingSource;
-let finishCurrent;
+let player;
+let activeUrl;
+let unlocked=false;
 const buffers = new Map();
 
 function audioContext() {
@@ -43,48 +45,52 @@ async function loadBuffer(path, audio) {
 
 export function stopPronunciation() {
   generation++;
-  if (playingSource) {
-    playingSource.onended = null;
-    playingSource.stop();
-    playingSource.disconnect();
-    playingSource = null;
+  if (player) {
+    player.onended=null;player.onerror=null;
+    player.pause();player.removeAttribute('src');player.load();
   }
-  finishCurrent?.();
-  finishCurrent = null;
+  if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null;}
 }
 
-export async function playPronunciation(recordings, { onFinish, onError }) {
+function mediaPlayer() {
+  if(!player){
+    player=document.createElement('audio');player.id='pronunciation-audio';player.hidden=true;player.preload='auto';
+    player.preservesPitch=true;player.webkitPreservesPitch=true;document.body.append(player);
+  }
+  return player;
+}
+
+export async function playPronunciation(recordings, { onFinish=()=>{}, onError=()=>{}, rate=NORMAL_RATE }={}) {
   stopPronunciation();
   const token = generation;
   try {
     const audio = audioContext();
-    // Resume during the user's click, before fetching audio.
-    await audio.resume();
-    if (token !== generation) return;
-    for (const recording of recordings) {
-      const [path, , , , , segment] = recording;
-      const buffer = await loadBuffer(path, audio);
-      if (token !== generation) return;
-      const start = segment?.start ?? 0;
-      const end = Math.min(segment?.end ?? buffer.duration, buffer.duration);
-      if (end <= start) throw new Error('The pronunciation range is invalid');
-      const source = audio.createBufferSource();
-      source.buffer = buffer;
-      source.connect(audio.destination);
-      playingSource = source;
-      // AudioBufferSourceNode stops on a sample boundary, including while the
-      // page is in the background. The following word is never played.
-      await new Promise(resolve => {
-        finishCurrent = resolve;
-        source.onended = resolve;
-        source.start(audio.currentTime + 0.08, start, end - start);
-      });
-      source.disconnect();
-      if (token !== generation) return;
-      playingSource = null;
-      finishCurrent = null;
+    const media=mediaPlayer();
+    // Unlock this element during the click, before asynchronous loading.
+    let prime=Promise.resolve();
+    if(!unlocked){
+      activeUrl=URL.createObjectURL(new Blob([waveFromSamples(new Float32Array(240),24000)],{type:'audio/wav'}));
+      media.src=activeUrl;prime=media.play().then(()=>{unlocked=true;});
     }
-    if (token === generation) onFinish();
+    const clips=recordings.map(async recording=>{
+      const [path,,,,,segment]=recording;
+      const buffer=await loadBuffer(path,audio);
+      return {buffer,start:segment?.start ?? 0,end:Math.min(segment?.end ?? buffer.duration,buffer.duration)};
+    });
+    const [, , ready]=await Promise.all([audio.resume(),prime,Promise.all(clips)]);
+    if (token !== generation) return;
+    // One preloaded clip avoids network waits and inter-element delays between
+    // English and Chinese. Native playback preserves the recorded voice pitch.
+    const wave=joinedWave(ready);
+    if(activeUrl)URL.revokeObjectURL(activeUrl);
+    activeUrl=URL.createObjectURL(new Blob([wave],{type:'audio/wav'}));
+    media.src=activeUrl;media.defaultPlaybackRate=rate;media.playbackRate=rate;media.preservesPitch=true;
+    media.onended=()=>{
+      if (token !== generation) return;
+      stopPronunciation();onFinish();
+    };
+    media.onerror=()=>{if(token===generation){stopPronunciation();onError(new Error('Audio playback failed'));}};
+    await media.play();
   } catch (error) {
     if (token !== generation) return;
     stopPronunciation();

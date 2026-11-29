@@ -10,9 +10,9 @@ const pages=new Set(['home','classroom',...NAV_ITEMS.map(item=>item.id)]);
 export function readRoute(hash='') {
   const [page='home',bank] = hash.replace(/^#/,'').split('/');
   let decoded=null;try{decoded=bank?decodeURIComponent(bank):null;}catch{}
-  return {page:pages.has(page)?page:'home',bank:page==='pending'?decoded:null};
+  return {page:pages.has(page)?page:'home',bank:['pending','vault','review'].includes(page)?decoded:null};
 }
 export function routeHash(page,bank=null) {
   const name=pages.has(page)?page:'home';
-  return `#${name}${name==='pending' && bank?`/${encodeURIComponent(bank)}`:''}`;
+  return `#${name}${['pending','vault','review'].includes(name) && bank?`/${encodeURIComponent(bank)}`:''}`;
 }

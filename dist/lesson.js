@@ -6,8 +6,8 @@ export const STAGE_LABELS = ['词汇摸底', '学前筛词', '分组训练', '�
 export const DRILLS = [
   { repeats: 1, meaning: false, cue: '先听一遍英文，你也读一遍。' },
   { repeats: 3, meaning: false, cue: '听三遍英文，跟着读三遍。' },
-  { repeats: 1, meaning: true, cue: '听一遍英文和中文，再跟读一遍。' },
-  { repeats: 2, meaning: true, cue: '英文和中文连读两遍，现在轮到你。' },
+  { repeats: 2, meaning: true, cue: '1.8 倍速连读：两遍英文，紧接一遍中文。像 apple apple 苹果，再跟着读。' },
+  { repeats: 2, meaning: true, cue: '1.8 倍速连读两遍英文、一遍中文，现在轮到你。' },
   { repeats: 1, meaning: false, cue: '把中文盖住，听一遍英文，再说英文和中文。' },
 ];
 

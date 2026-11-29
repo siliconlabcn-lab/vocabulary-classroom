@@ -1,18 +1,19 @@
 import { BANKS, GRADES, WORDS, bankFor } from './words.js?v=20261123';
 import { RECORDINGS } from './recordings.js?v=20261123';
 import { englishRecording, chineseRecording } from './audio-library.js?v=20261123';
-import { playPronunciation, stopPronunciation } from './audio-player.js';
+import { playPronunciation, stopPronunciation } from './audio-player.js?v=20261128';
+import { pronunciationPlan, canAutoplay, NORMAL_RATE } from './audio-sequence.js?v=20261128';
 import { accountName, registeredKey, validAccountName, verifyPassword } from './accounts.js';
-import { ACCOUNT_IDS, LEGACY_STORAGE, PROFILE_STORAGE, newProfile, openProfiles, recordVocabulary, prepareScreen, openedBanks, bankProgress } from './profiles.js?v=banks-20261124';
+import { ACCOUNT_IDS, LEGACY_STORAGE, PROFILE_STORAGE, newProfile, openProfiles, recordVocabulary, prepareScreen, openedBanks, bankProgress, vocabularyBanks } from './profiles.js?v=20261128';
 import { cloudRequest, openCloudProfile } from './cloud-client.js?v=banks-20261124';
 import { mergeProfiles, validateProfile, lessonId } from './profile-data.js?v=banks-20261124';
 import { repetitionCount } from './vocabulary.js?v=banks-20261124';
 import { classroomDay, dailyVocabulary } from './daily-sheet.js';
-import { NAV_ITEMS, readRoute, routeHash } from './navigation.js?v=20261125';
+import { NAV_ITEMS, readRoute, routeHash } from './navigation.js?v=20261128';
 import {
   ACTIVITY, BOX_STAGES, DRILLS, STAGES, STAGE_LABELS, beginDaily, chooseTraining,
   createPlan, deferWord, follow, groupFor, judge, move, recommendation, startLesson, startVaultReview,
-} from './lesson.js?v=banks-20261124';
+} from './lesson.js?v=20261128';
 
 const root = document.querySelector('#classroom');
 const sidebar = document.querySelector('#sidebar');
@@ -105,11 +106,12 @@ function notify(message) {
   toast = setTimeout(() => notice.classList.remove('visible'), 2600);
 }
 
-function playRecordings(parts) {
+function playRecordings(parts, rate=NORMAL_RATE) {
   stopSound();
   if (!parts.length) return;
   setBusy(true);
   playPronunciation(parts, {
+    rate,
     onFinish: () => setBusy(false),
     onError: error => {
       setBusy(false);
@@ -152,15 +154,9 @@ function playWord() {
   const english = wordAudio;
   if (!english) return;
   const chinese = chineseRecording(word.zh);
-  const parts = [];
   const drill = s.stage === 'learn' ? DRILLS[s.drill] : null;
-  const aid = s.aid && s.aid.step < 2;
-  for (let i = 0; i < (aid ? 2 : drill?.repeats ?? 1); i++) {
-    parts.push(english);
-    if (drill?.meaning && chinese) parts.push(chinese);
-  }
-  if (aid && chinese) parts.push(chinese);
-  playRecordings(parts);
+  const plan=pronunciationPlan(s,english,chinese,drill);
+  playRecordings(plan.recordings,plan.rate);
 }
 
 function side() {
@@ -310,12 +306,8 @@ function vocabularyPanel(mode='all') {
     <form id="library-search" class="library-search"><label class="field">查找词库或词汇<input name="query" value="${escape(libraryQuery)}" placeholder="输入词库名、英文或中文" maxlength="100"></label><button type="submit" class="secondary">查找</button></form>
     <div class="libraries vault-libraries">${buckets.map(([label, words, text, key])=>{
       if(key==='pending')return `<details class="library-pending" open><summary><span>${label}</span><strong>${words.length} 词</strong></summary><p>${text}</p>${pendingBankCards(query)}</details>`;
-      const filtered=words.filter(word=>!query || word.toLowerCase().includes(query) || wordFor(word).zh.toLowerCase().includes(query));
-      return `<details class="library-${key}" open><summary><span>${label}</span><strong>${words.length} 词</strong></summary><p>${text}</p>
-        ${filtered.length?`<div class="pills">${filtered.slice(0,60).map(word=>`<span>${escape(word)} <small>${escape(wordFor(word).zh)}${key==='review'?` · ${repetitionCount(prefs,word)} / 10 次`:''}</small>${key==='review'?button('复习此词','review-word','card-link',`data-word="${escape(word)}" aria-label="复习 ${escape(word)}"`):''}</span>`).join('')}</div>`:'<p>暂无词汇。</p>'}
-        ${filtered.length>60?`<p>显示前 60 / ${filtered.length} 词，可输入英文或中文查找其余词汇。</p>`:''}</details>`;
+      return `<details class="library-${key}" open><summary><span>${label}</span><strong>${words.length} 词</strong></summary><p>${text}</p>${collectionBankCards(key,query)}</details>`;
     }).join('')}</div>
-    ${['all','review'].includes(mode) && prefs.review.length?`<form id="vault-review" class="choice-actions"><label class="field">本轮复习词数<input type="number" name="count" min="1" max="${prefs.review.length}" value="${Math.min(10,prefs.review.length)}" required inputmode="numeric"></label><button class="primary" type="submit">开始一轮巩固</button><p>优先复习累计次数较少的词。</p></form>`:''}
     ${['all','review'].includes(mode) && prefs.reviewSession && !prefs.reviewSession.completedAt ? button('继续未完成的巩固','resume-vault','secondary') : ''}
   </section>`;
 }
@@ -328,6 +320,32 @@ function pendingBankCards(query = '') {
     <p><strong>剩余 ${item.remaining.length} 词</strong> · 尚未筛选 ${item.unseen.length} 词 · 已筛选不会 ${item.unfamiliar.length} 词</p>
     <p class="local-note">已排除已认识或已学过的 ${item.removed} 词</p>
     ${button('打开词库表','pending-bank','secondary',`data-bank="${escape(item.bank.id)}"`)}</div>`).join('')}</div>`:'<p>暂无符合条件的已开课词库。请从“老师开新课”选择词库。</p>';
+}
+
+function matchesWord(word,query) {
+  return !query || word.toLowerCase().includes(query) || wordFor(word)?.zh.toLowerCase().includes(query);
+}
+
+function collectionBankCards(kind,query='') {
+  const groups=vocabularyBanks(prefs,kind).filter(item=>!query || item.bank.label.toLowerCase().includes(query) || item.words.some(word=>matchesWord(word,query)));
+  return groups.length?`<div class="pending-banks">${groups.map(item=>`<div class="pending-bank">
+    <button type="button" class="bank-title" data-action="collection-bank" data-kind="${kind}" data-bank="${escape(item.bank.id)}">${escape(item.bank.label)}</button>
+    <p>${item.scopes.length?(item.scopes.includes('')?'整册 / 全词库':`已开课范围：${item.scopes.map(escape).join('、')}`):'保留原有学习记录'}</p>
+    <p><strong>${item.words.length} 个${kind==='gold'?'已学会':'待复习'}词汇</strong>${kind==='review'?' · 按本词库单独设置复习词数':''}</p>
+    ${button(kind==='gold'?'打开已学词库':'进入词库复习','collection-bank','secondary',`data-kind="${kind}" data-bank="${escape(item.bank.id)}"`)}</div>`).join('')}</div>`:'<p>暂无符合条件的词库。</p>';
+}
+
+function collectionBankPage(kind) {
+  const group=vocabularyBanks(prefs,kind).find(item=>item.bank.id===pendingBank);
+  const back=button('返回词库列表','back-collection','secondary',`data-kind="${kind}"`);
+  if(!group)return `${intro(kind==='gold'?'词汇小金库':'待复习巩固','本词库暂无待处理词汇','已学会或已完成的记录会自动归入相应词库。')}${back}`;
+  const query=libraryQuery.trim().toLowerCase(),words=group.words.filter(word=>matchesWord(word,query));
+  return `${intro(kind==='gold'?'词汇小金库':'待复习巩固',group.bank.label,kind==='gold'?'已学会的词汇按原词库保存。':'只复习这份词库中的词汇，累计 10 轮后自动存入词汇小金库。')}
+    <section class="panel" id="my-vocabulary"><h2>${group.words.length} 个${kind==='gold'?'已学会':'待复习'}词汇</h2>
+    <form id="library-search" class="library-search"><label class="field">在本词库查找<input name="query" value="${escape(libraryQuery)}" placeholder="输入英文或中文" maxlength="100"></label><button class="secondary" type="submit">查找</button></form>
+    ${kind==='review' && words.length?`<form id="bank-review" class="choice-actions" data-bank="${escape(group.bank.id)}"><label class="field">本轮复习词数<input type="number" name="count" min="1" max="${words.length}" value="${Math.min(10,words.length)}" required inputmode="numeric"></label><button class="primary" type="submit">开始本词库复习</button></form>`:''}
+    <div class="word-table-wrap"><table class="vocabulary-table"><thead><tr><th>单词</th><th>中文释义</th><th>学习积累</th>${kind==='review'?'<th>操作</th>':''}</tr></thead><tbody>${words.slice(0,60).map(word=>`<tr><td lang="en">${escape(word)}</td><td>${escape(wordFor(word)?.zh || '')}</td><td>${kind==='gold' && repetitionCount(prefs,word)<10?'筛词已认识':`${repetitionCount(prefs,word)} / 10 次`}</td>${kind==='review'?`<td>${button('复习此词','review-word','card-link',`data-word="${escape(word)}" data-bank="${escape(group.bank.id)}" aria-label="复习 ${escape(word)}"`)}</td>`:''}</tr>`).join('')}</tbody></table></div>
+    ${!words.length?'<p>没有匹配的词汇。</p>':''}${words.length>60?`<p>显示前 60 / ${words.length} 词，可输入英文或中文查找其余词汇。</p>`:''}</section>${back}`;
 }
 
 function pendingBankPage() {
@@ -355,14 +373,16 @@ function continueBank(reference, trainingOnly = false) {
   update({jump:true});
 }
 
-function openVault(words) {
+function openVault(words, reference=null) {
   if (prefs.reviewSession && !prefs.reviewSession.completedAt) {
     s=prefs.reviewSession;
     showHome=false;update({jump:true,message:'先继续未完成的这一轮，完成后再开新一轮。'});return;
   }
   if (!words.length) return;
   prefs.reviewSession=startVaultReview(prefs.grade,words);
-  s=prefs.reviewSession;showHome=false;update({jump:true});
+  s=prefs.reviewSession;
+  const bank=bankFor(reference);if(bank){s.bank=bank.id;s.definitions=Object.fromEntries(bank.words.map(word=>[word.en,word.zh]));}
+  showHome=false;update({jump:true});
 }
 
 function reviewDone() {
@@ -378,7 +398,7 @@ function home() {
   return `<section class="welcome"><div class="welcome-copy"><span class="eyebrow">Lucky AI学 · 学员 ${escape(account.entry.name)}</span><h1>每天积累一点，<br>让记忆更有力量。</h1><p>听清一个词，主动回忆一次。<br>你的每一份积累，都在这里被认真记录。</p><div class="buttons">${button('开始复习巩固','page','primary',`data-page="review"`)}${button('进入学习准备','page','secondary',`data-page="prepare"`)}</div></div><div class="memory-note" aria-hidden="true"><span>THE ART OF REMEMBERING</span><strong>Learn.<br>Recall.<br>Remember.</strong><em>每一次回忆，都是进步。</em></div></section>
   <section class="panel home-vault"><div class="section-heading"><div><span class="eyebrow">YOUR WORD COLLECTION</span><h2>我的词汇小金库</h2><p>每一个记住的词，都是下一步的起点。</p></div>${button('查看小金库','page','secondary',`data-page="vault"`)}</div>
   <div class="collection-stats"><button data-action="page" data-page="vault"><span>已学会的词汇</span><strong>${gold}<small> 词</small></strong><em>已认识，或累计巩固 10 轮</em></button><button data-action="page" data-page="pending"><span>等待探索的词汇</span><strong>${pending}<small> 词</small></strong><em>按原词库继续筛选与学习</em></button><button data-action="page" data-page="review"><span>正在巩固的词汇</span><strong>${review}<small> 词</small></strong><em>一步一步，走向长期记忆</em></button></div>
-  ${gold?`<div class="pills">${wordPills(prefs.learned.slice(0,8))}</div>`:'<p class="empty-collection">从第一个词开始，建立属于你的词汇收藏。</p>'}</section>`;
+  ${gold?`<p>已积累 ${vocabularyBanks(prefs,'gold').length} 个词库的词汇，可进入小金库按词库查看。</p>`:'<p class="empty-collection">从第一个词开始，建立属于你的词汇收藏。</p>'}</section>`;
 }
 
 function preparePage() {
@@ -401,7 +421,7 @@ function preparePage() {
 }
 
 function featurePage() {
-  if(pendingBank)return pendingBankPage();
+  if(pendingBank)return currentPage==='pending'?pendingBankPage():collectionBankPage(currentPage==='vault'?'gold':'review');
   switch(currentPage){
     case 'prepare':return preparePage();
     case 'vault':return `${intro('WORDS YOU KNOW','词汇小金库','认识的词与完成 10 轮积累的词，都在这里。')}${vocabularyPanel('gold')}`;
@@ -427,7 +447,7 @@ function reviewHub() {
   const records=[prefs.lesson,...prefs.history];
   const completed=records.map((lesson,index)=>({lesson,index})).filter(({lesson})=>lesson?.completedAt);
   return `${intro('RECALL & RETAIN','待复习巩固','每一轮主动回忆，都让记忆更牢。累计 10 轮，自动存入词汇小金库。')}${vocabularyPanel('review')}
-    <section class="panel"><h2>按课程复习</h2>${completed.length?completed.map(({lesson,index})=>`<div class="record"><div><strong>${recordDate.format(lesson.completedAt)} · ${lesson.trained.length} 个词汇</strong><p>已复习 ${lesson.daily.filter(day=>day.completedAt).length} 天</p></div>${button('复习这节课','review-record','secondary',`data-index="${index}"`)}</div>`).join(''):'<p>还没有已完成的课程。开新课请找老师。</p>'}</section>`;
+    <details class="panel course-reviews"><summary>按历史课程复习</summary>${completed.length?completed.map(({lesson,index})=>`<div class="record"><div><strong>${recordDate.format(lesson.completedAt)} · ${lesson.trained.length} 个词汇</strong><p>已复习 ${lesson.daily.filter(day=>day.completedAt).length} 天</p></div>${button('复习这节课','review-record','secondary',`data-index="${index}"`)}</div>`).join(''):'<p>还没有已完成的课程。开新课请找老师。</p>'}</details>`;
 }
 
 function intro(label, title, detail) {
@@ -559,6 +579,7 @@ function exercise() {
       ${coach(englishRecorded ? instruction :
         (canFollow ? '读出卡片上的单词，再按提示完成本轮。' : '看英文，说出这个词和它的中文意思。'))}
       <div class="answer-row">
+        <p class="playback-note">${!canAutoplay(s.stage)?'本环节不自动播放语音，需要时可点击发音按钮。':drill?.meaning?'1.8 倍速 · 两遍英文紧接一遍中文':'1.35 倍速播放 · 中英文紧接连读'}</p>
         ${s.stage === 'screen' ? button('更换词库', 'choose-bank', 'secondary') : ''}
         ${s.stage === 'screen' ? button('结束筛词，选择本轮词数', 'finish-screen', 'secondary') : ''}
         ${s.stage === 'screen' && s.picked.length ? button('设置本轮词数 ↓', 'choose-count', 'secondary choose-count') : ''}
@@ -691,7 +712,7 @@ function update({ message, autoplay = true, focus = true, jump = false } = {}) {
   }
   if (jump) root.scrollIntoView({ block: 'start' });
   notify(message);
-  if (wordAudio && autoplay && prefs.auto) playWord();
+  if (wordAudio && autoplay && prefs.auto && canAutoplay(s.stage)) playWord();
 }
 
 function printSheet() {
@@ -796,7 +817,12 @@ document.addEventListener('input', event => {
 });
 
 document.addEventListener('submit', event => {
-  if (event.target.id === 'library-search') {
+  if (event.target.id === 'bank-review') {
+    event.preventDefault();const count=Number(new FormData(event.target).get('count'));
+    const group=vocabularyBanks(prefs,'review').find(item=>item.bank.id===event.target.dataset.bank);
+    const words=(group?.words || []).filter(word=>matchesWord(word,libraryQuery.trim().toLowerCase()));
+    if(Number.isInteger(count) && count>0 && count<=words.length)openVault([...words].sort((a,b)=>repetitionCount(prefs,a)-repetitionCount(prefs,b)).slice(0,count),group.bank.id);
+  } else if (event.target.id === 'library-search') {
     event.preventDefault();libraryQuery=String(new FormData(event.target).get('query'));render();document.querySelector('#my-vocabulary')?.scrollIntoView({block:'start'});
   } else if (event.target.id === 'vault-review') {
     event.preventDefault();const count=Number(new FormData(event.target).get('count'));
@@ -902,6 +928,10 @@ document.addEventListener('click', async event => {
       openPage('review');break;
     case 'pending-bank':
       openPage('pending',target.dataset.bank);break;
+    case 'collection-bank':
+      openPage(target.dataset.kind==='gold'?'vault':'review',target.dataset.bank);break;
+    case 'back-collection':
+      openPage(target.dataset.kind==='gold'?'vault':'review');break;
     case 'back-banks':
       openPage('pending');break;
     case 'continue-bank':
@@ -910,7 +940,7 @@ document.addEventListener('click', async event => {
     case 'open-vocabulary':
       openPage('vault');break;
     case 'review-word':
-      if(prefs.review.includes(target.dataset.word))openVault([target.dataset.word]);break;
+      if(prefs.review.includes(target.dataset.word))openVault([target.dataset.word],target.dataset.bank);break;
     case 'resume-vault':
       if(prefs.reviewSession && !prefs.reviewSession.completedAt){s=prefs.reviewSession;showHome=false;update({jump:true});}break;
     case 'review-record':

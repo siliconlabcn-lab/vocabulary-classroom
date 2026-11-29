@@ -37,3 +37,6 @@ button{min-height:44px;border-radius:9px;font-weight:650}
 @media(max-width:760px){.sidebar{position:sticky;top:8px;z-index:4}.content{scroll-margin-top:140px}}
 
 .brand{text-decoration:none}
+.word-table-wrap{overflow-x:auto;margin-top:18px}.word-table-wrap .vocabulary-table{margin:0;min-width:430px}.word-table-wrap .vocabulary-table th:first-child{width:25%}.word-table-wrap .vocabulary-table th:nth-child(2){width:38%}.word-table-wrap td:first-child{font-weight:650}.word-table-wrap .card-link{white-space:nowrap}.course-reviews summary{font-weight:700;cursor:pointer}.playback-note{font-size:14px;color:var(--muted);margin-top:9px}
+
+.answer-row .playback-note{flex-basis:100%;text-align:left;margin:0 0 5px}
