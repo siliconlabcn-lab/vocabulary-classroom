@@ -10,8 +10,8 @@ test('meaning follow-along says English English Chinese at 1.8x, without a dupli
   assert.deepEqual(pronunciationPlan({},en,null,DRILLS[2]).recordings,[en,en]);
 });
 test('paper-box activities suppress automatic playback but other stages retain it',()=>{
-  for(const stage of ['box','mixed','all'])assert.equal(canAutoplay(stage),false);
-  for(const stage of ['screen','learn','groupReview','listen','daily','post'])assert.equal(canAutoplay(stage),true);
+  for(const stage of ['box','mixed','all','daily'])assert.equal(canAutoplay(stage),false);
+  for(const stage of ['screen','learn','groupReview','listen','post'])assert.equal(canAutoplay(stage),true);
 });
 function buffer(samples,rate=1000){return {sampleRate:rate,length:samples.length,duration:samples.length/rate,numberOfChannels:1,getChannelData:()=>Float32Array.from(samples)};}
 test('trimming stays inside the word boundary and concatenation inserts no artificial gap',()=>{
@@ -21,4 +21,13 @@ test('trimming stays inside the word boundary and concatenation inserts no artif
   const view=new DataView(wave);assert.equal(view.getUint32(40,true),300*2);
   assert.equal(view.getUint32(24,true),1000);assert.ok(view.getInt16(44+50*2,true)>0);assert.ok(view.getInt16(44+200*2,true)<0);
   assert.throws(()=>trimRange(b,0.5,0.4));
+});
+
+test('guided corrections are the exception to silent reviews and the normal autoplay preference',()=>{
+ for(const stage of ['daily','box','mixed','all','groupReview','listen']){
+  assert.equal(canAutoplay({stage,aid:{step:0}},false),true);
+  assert.equal(canAutoplay({stage,aid:{step:1}},true),true);
+  assert.equal(canAutoplay({stage,aid:{step:2}},false),false);
+ }
+ assert.equal(canAutoplay({stage:'daily',aid:null},true),false);
 });

@@ -1,4 +1,4 @@
-import { mergeProfiles } from './profile-data.js?v=banks-20261124';
+import { mergeProfiles } from './profile-data.js?v=review-20261129';
 
 export async function cloudRequest(action, body, options={}) {
   let response;

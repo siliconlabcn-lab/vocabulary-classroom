@@ -1,4 +1,5 @@
-import { reconcileVocabulary, vocabularyState } from './vocabulary.js?v=banks-20261124';
+import { reconcileVocabulary, vocabularyState } from './vocabulary.js?v=review-20261129';
+import { mergeGuidance, validGuidance } from './guidance.js?v=20261129';
 // Shared by the browser and the cloud API. Only learning data is accepted here.
 export const emptyProfile = () => ({ auto: true, grade: 2, lesson: null, history: [], pending: [], learned: [], review: [], vocabulary: vocabularyState(), reviewSession: null });
 const stages = new Set(['check','checkReport','screen','screenReady','chooseBank','learn','groupReview','listen','box','mixed','all','post','plan','report','daily','reviewDone']);
@@ -11,6 +12,7 @@ export function validateProfile(value) {
   if (p.vocabulary !== undefined && (!p.vocabulary || p.vocabulary.version !== 1 ||
       !strings(p.vocabulary.known) || !strings(p.vocabulary.banks) ||
       (p.vocabulary.unfamiliar !== undefined && !strings(p.vocabulary.unfamiliar)) ||
+      (p.vocabulary.guidance !== undefined && !validGuidance(p.vocabulary.guidance)) ||
       !p.vocabulary.rounds || typeof p.vocabulary.rounds !== 'object' || Array.isArray(p.vocabulary.rounds) ||
       Object.keys(p.vocabulary.rounds).length > 20000 || !Object.entries(p.vocabulary.rounds).every(([word, ids]) => word.length <= 500 && strings(ids) && ids.length <= 10))) throw new Error('词汇小金库格式不正确。');
   for (const lesson of [p.lesson, ...p.history, p.reviewSession].filter(Boolean)) {
@@ -18,6 +20,7 @@ export function validateProfile(value) {
         !Number.isFinite(lesson.startedAt) || !Number.isInteger(lesson.pos) || lesson.pos < 0 ||
         !['queue','picked','trained','starred','deferred'].every(key => strings(lesson[key])) ||
         (lesson.bankScopes !== undefined && !strings(lesson.bankScopes)) ||
+        (lesson.guidance !== undefined && !validGuidance(lesson.guidance)) ||
         !Array.isArray(lesson.groups) || !lesson.groups.every(strings) ||
         !lesson.box || !strings(lesson.box.green) || !strings(lesson.box.red) ||
         !Array.isArray(lesson.daily) || lesson.daily.length > 3 || !lesson.daily.every(day=>day && Number.isFinite(day.due) && strings(day.missed) && (day.skipped === undefined || strings(day.skipped))) ||
@@ -47,6 +50,7 @@ export function mergeProfiles(values) {
     vocabulary.known.push(...p.vocabulary.known);
     vocabulary.unfamiliar.push(...p.vocabulary.unfamiliar);
     vocabulary.banks.push(...p.vocabulary.banks);
+    vocabulary.guidance=mergeGuidance(vocabulary.guidance,p.vocabulary.guidance);
     for (const [word, ids] of Object.entries(p.vocabulary.rounds)) {
       if (!rounds.has(word)) rounds.set(word, new Set());
       for (const id of ids) rounds.get(word).add(id);

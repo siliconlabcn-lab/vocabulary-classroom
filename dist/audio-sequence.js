@@ -1,6 +1,10 @@
 export const NORMAL_RATE = 1.35;
 export const QUICK_RATE = 1.8;
-export const canAutoplay = stage => !['box','mixed','all'].includes(stage);
+export function canAutoplay(lesson,ordinaryEnabled=true) {
+  const state=typeof lesson==='string'?{stage:lesson}:lesson;
+  if(state?.aid)return state.aid.step<2;
+  return ordinaryEnabled && !['box','mixed','all','daily'].includes(state?.stage);
+}
 
 export function pronunciationPlan(lesson, english, chinese, drill) {
   const aid = lesson.aid && lesson.aid.step < 2;

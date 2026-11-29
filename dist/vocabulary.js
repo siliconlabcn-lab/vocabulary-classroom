@@ -1,10 +1,12 @@
+import { lessonGuidance, mergeGuidance } from './guidance.js?v=20261129';
 // Round IDs are immutable: saving, importing or merging a device cannot count a round twice.
-export const vocabularyState = () => ({ version: 1, known: [], unfamiliar: [], rounds: {}, banks: [] });
+export const vocabularyState = () => ({ version: 1, known: [], unfamiliar: [], rounds: {}, banks: [], guidance: {} });
 const idOf = lesson => lesson.id || `legacy_${lesson.startedAt}_${lesson.grade}`;
 export const repetitionCount = (profile, word) => Math.min(10, profile.vocabulary?.rounds[word]?.length || 0);
 
 export function reconcileVocabulary(profile) {
   const previous = profile.vocabulary || vocabularyState();
+  const guidance=mergeGuidance(previous.guidance,...[profile.lesson,...(profile.history || []),profile.reviewSession].filter(Boolean).map(lessonGuidance));
   const known = new Set(previous.known);
   // Pending includes untouched words. Only actual screening answers or training
   // are evidence that a word has already been screened.
@@ -44,7 +46,7 @@ export function reconcileVocabulary(profile) {
   }
   profile.vocabulary = { version: 1, known: [...known], unfamiliar: [...unfamiliar],
     rounds: Object.fromEntries([...rounds].map(([word, ids]) => [word, [...ids].sort().slice(0, 10)])),
-    banks: [...new Set(previous.banks)] };
+    banks: [...new Set(previous.banks)],guidance };
   profile.learned = [...learned];
   profile.review = review;
   const studied = new Set([...learned, ...review]);

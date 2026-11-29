@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createClassroomApi } from '../server/classroom-api.js';
 import { emptyProfile, mergeProfiles, validateProfile } from '../dist/profile-data.js';
 import { startLesson } from '../dist/lesson.js';
-import { startVaultReview, judge } from '../dist/lesson.js';
+import { startVaultReview, judge, follow, move } from '../dist/lesson.js';
 import { recordVocabulary } from '../dist/profiles.js';
 import { repetitionCount } from '../dist/vocabulary.js';
 
@@ -19,6 +19,25 @@ function client(api,cookie=''){
   };
 }
 const password='Synthetic-only-Account-9876';
+test('cloud sessions preserve missed-word guidance and a later success survives a stale device save',async()=>{
+  const api=createClassroomApi(memoryStore()),a=client(api),b=client(api);
+  await a('register',{name:'错词带读云端测试',password});
+  await b('login',{name:'错词带读云端测试',password});
+  const missed=emptyProfile();missed.lesson=startLesson(0);missed.lesson.trained=['apple'];
+  move(missed.lesson,'post',['apple']);judge(missed.lesson,false);recordVocabulary(missed,missed.lesson);
+  assert.equal((await a('profile',{writer:randomUUID(),profile:missed})).status,200);
+  const next=(await b('session')).data.profile;
+  next.reviewSession=startVaultReview(0,['apple'],next.vocabulary.guidance);
+  assert.equal(next.reviewSession.aid.step,0);
+  follow(next.reviewSession);judge(next.reviewSession,true);recordVocabulary(next,next.reviewSession);
+  assert.equal((await b('profile',{writer:randomUUID(),profile:next})).status,200);
+  await a('profile',{writer:randomUUID(),profile:missed});
+  const final=(await a('session')).data.profile;
+  assert.equal(final.vocabulary.guidance.apple.needed,false);
+  assert.equal(final.lesson.post.apple,false);
+  assert.equal(repetitionCount(final,'apple'),2);
+  assert.equal(startVaultReview(0,['apple'],final.vocabulary.guidance).aid,null);
+});
 test('cloud API retains vault categories, resumes a review, and merges independent device rounds exactly once',async()=>{
   const api=createClassroomApi(memoryStore()),a=client(api),b=client(api);
   await a('register',{name:'小金库云端测试',password});await b('login',{name:'小金库云端测试',password});

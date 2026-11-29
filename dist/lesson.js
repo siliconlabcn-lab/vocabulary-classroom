@@ -1,4 +1,5 @@
 import { GRADES, TRIAL_BANKS, bankFor } from './words.js?v=20261123';
+import { armGuidance, markGuidance, seedGuidance } from './guidance.js?v=20261129';
 
 export const STAGES = ['check', 'screen', 'learn', 'box', 'post', 'review'];
 export const STAGE_LABELS = ['词汇摸底', '学前筛词', '分组训练', '纸盒与混组', '学后检测', '课后三天复习'];
@@ -6,8 +7,8 @@ export const STAGE_LABELS = ['词汇摸底', '学前筛词', '分组训练', '�
 export const DRILLS = [
   { repeats: 1, meaning: false, cue: '先听一遍英文，你也读一遍。' },
   { repeats: 3, meaning: false, cue: '听三遍英文，跟着读三遍。' },
-  { repeats: 2, meaning: true, cue: '1.8 倍速连读：两遍英文，紧接一遍中文。像 apple apple 苹果，再跟着读。' },
-  { repeats: 2, meaning: true, cue: '1.8 倍速连读两遍英文、一遍中文，现在轮到你。' },
+  { repeats: 2, meaning: true, cue: '连读两遍英文，紧接一遍中文。像 apple apple 苹果，再跟着读。' },
+  { repeats: 2, meaning: true, cue: '连读两遍英文、一遍中文，现在轮到你。' },
   { repeats: 1, meaning: false, cue: '把中文盖住，听一遍英文，再说英文和中文。' },
 ];
 
@@ -21,7 +22,7 @@ export const ACTIVITY = {
   mixed: ['混组检查', '把本轮各组的词打乱，再做两遍回忆。'],
   all: ['全部混组', '把整节课的词打乱，看看离开原顺序还能不能认出来。'],
   post: ['学后检测', '听或看英文，自己说出中文。每个词记录第一次作答。'],
-  daily: ['课后复习', '这次自己把英文和中文连读两遍。想不起来就再做一轮带读。'],
+  daily: ['课后复习', '先自己读出英文和中文；需要示范时可点击播放，想不起来的词会自动带读补练。'],
 };
 
 export const BOX_STAGES = ['box', 'mixed', 'all'];
@@ -56,6 +57,7 @@ export function startLesson(grade) {
 export function move(s, stage, queue = []) {
   Object.assign(s, { stage, queue, pos: 0, drill: 0, round: 1, aid: null });
   if (BOX_STAGES.includes(stage)) s.box = { green: [], red: [] };
+  armGuidance(s);
 }
 
 export function recommendation(s) {
@@ -129,6 +131,7 @@ function advance(s) {
   s.pos++;
   if (s.pos < s.queue.length) {
     if (BOX_STAGES.includes(s.stage) && s.round === 3) s.aid = { step: 0 };
+    armGuidance(s);
     return;
   }
   if (s.stage === 'check') move(s, 'checkReport');
@@ -168,7 +171,7 @@ function advance(s) {
 
 export function follow(s) {
   if (s.aid) {
-    s.aid.step++;
+    s.aid.step=2;
     return;
   }
   if (++s.drill === DRILLS.length) {
@@ -179,6 +182,9 @@ export function follow(s) {
 
 export function judge(s, correct) {
   const word = s.queue[s.pos];
+  if(s.aid && s.aid.step!==2)return {};
+  if(!word)return {};
+  markGuidance(s,word,!correct);
   if (s.stage === 'check') s.diagnostic[word] = correct;
   if (s.stage === 'post') s.post[word] = correct;
   if (s.stage === 'screen') return screenAnswer(s, correct);
@@ -197,7 +203,7 @@ export function judge(s, correct) {
     }
     if (['groupReview', 'listen', 'daily'].includes(s.stage) || (BOX_STAGES.includes(s.stage) && s.round === 1)) {
       s.aid = { step: 0 };
-      return { message: '我们先来两轮带读，再试一次。' };
+      return { message: '先跟读两遍英文和一遍中文，再自己试一次。' };
     }
   }
 
@@ -220,6 +226,7 @@ export function judge(s, correct) {
 export function deferWord(s) {
   if (s.aid?.step !== 2) return {};
   const word = s.queue[s.pos];
+  markGuidance(s,word,true);
   if (!s.deferred.includes(word)) s.deferred.push(word);
   if (s.stage === 'daily') {
     const day = s.daily[s.day - 1];
@@ -242,17 +249,19 @@ export function createPlan(s, time) {
   move(s, 'report');
 }
 
-export function beginDaily(s, day) {
+export function beginDaily(s, day, guidance={}) {
   if (!s.daily[day - 1] || s.daily[day - 1].completedAt) return false;
   s.day = day;
+  seedGuidance(s,guidance);
   move(s, 'daily', shuffle(s.trained));
   return true;
 }
 
-export function startVaultReview(grade, words) {
+export function startVaultReview(grade, words, guidance={}) {
   const s = startLesson(grade);
   Object.assign(s, { kind: 'vaultReview', trained: [...words], day: 1,
     daily: [{due:Date.now(),missed:[],skipped:[],completedAt:null}] });
+  seedGuidance(s,guidance);
   move(s, 'daily', shuffle(words));
   return s;
 }

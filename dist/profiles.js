@@ -1,7 +1,7 @@
 import { bankFor } from './words.js?v=20261123';
-import { emptyProfile } from './profile-data.js?v=banks-20261124';
-import { reconcileVocabulary } from './vocabulary.js?v=banks-20261124';
-import { beginScreen } from './lesson.js?v=20261128';
+import { emptyProfile } from './profile-data.js?v=review-20261129';
+import { reconcileVocabulary } from './vocabulary.js?v=review-20261129';
+import { beginScreen } from './lesson.js?v=review-20261129';
 
 export const ACCOUNT_IDS = [...'ABCDEFG'];
 export const PROFILE_STORAGE = 'vocabulary-classroom-profiles-v1';
