@@ -1,5 +1,5 @@
-import { reconcileVocabulary, vocabularyState } from './vocabulary.js?v=review-20261129';
-import { mergeGuidance, validGuidance } from './guidance.js?v=20261129';
+import { reconcileVocabulary, vocabularyState } from './vocabulary.js?v=classroom-fix-20261129';
+import { mergeGuidance, validGuidance } from './guidance.js?v=classroom-fix-20261129';
 // Shared by the browser and the cloud API. Only learning data is accepted here.
 export const emptyProfile = () => ({ auto: true, grade: 2, lesson: null, history: [], pending: [], learned: [], review: [], vocabulary: vocabularyState(), reviewSession: null });
 const stages = new Set(['check','checkReport','screen','screenReady','chooseBank','learn','groupReview','listen','box','mixed','all','post','plan','report','daily','reviewDone']);

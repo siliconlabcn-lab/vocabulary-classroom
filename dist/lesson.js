@@ -1,5 +1,5 @@
 import { GRADES, TRIAL_BANKS, bankFor } from './words.js?v=20261123';
-import { armGuidance, markGuidance, seedGuidance } from './guidance.js?v=20261129';
+import { armGuidance, markGuidance, seedGuidance } from './guidance.js?v=classroom-fix-20261129';
 
 export const STAGES = ['check', 'screen', 'learn', 'box', 'post', 'review'];
 export const STAGE_LABELS = ['词汇摸底', '学前筛词', '分组训练', '纸盒与混组', '学后检测', '课后三天复习'];
@@ -201,7 +201,7 @@ export function judge(s, correct) {
       s.daily[s.day - 1].missed.push(word);
       if (!s.starred.includes(word)) s.starred.push(word);
     }
-    if (['groupReview', 'listen', 'daily'].includes(s.stage) || (BOX_STAGES.includes(s.stage) && s.round === 1)) {
+    if (['listen', 'daily'].includes(s.stage) || (BOX_STAGES.includes(s.stage) && s.round === 1)) {
       s.aid = { step: 0 };
       return { message: '先跟读两遍英文和一遍中文，再自己试一次。' };
     }

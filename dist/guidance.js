@@ -44,5 +44,8 @@ export function seedGuidance(lesson,guidance) {
 }
 
 export function armGuidance(lesson) {
-  if(!lesson.aid && ['groupReview','listen','box','mixed','all','daily'].includes(lesson.stage) && lesson.guidance?.[lesson.queue[lesson.pos]]?.needed)lesson.aid={step:0};
+  // Resume an affected course directly in the ordinary group review too.
+  if(lesson.stage==='groupReview')lesson.aid=null;
+  // Screening answers are for later remedial review, not extra new-lesson steps.
+  if(!lesson.aid && lesson.stage==='daily' && lesson.guidance?.[lesson.queue[lesson.pos]]?.needed)lesson.aid={step:0};
 }

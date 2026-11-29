@@ -1,20 +1,20 @@
 import { BANKS, GRADES, WORDS, bankFor } from './words.js?v=20261123';
 import { RECORDINGS } from './recordings.js?v=20261123';
 import { englishRecording, chineseRecording } from './audio-library.js?v=20261123';
-import { playPronunciation, stopPronunciation } from './audio-player.js?v=review-20261129';
-import { pronunciationPlan, canAutoplay, NORMAL_RATE } from './audio-sequence.js?v=review-20261129';
-import { armGuidance, seedGuidance } from './guidance.js?v=20261129';
+import { playPronunciation, stopPronunciation } from './audio-player.js?v=classroom-fix-20261129';
+import { pronunciationPlan, canAutoplay, NORMAL_RATE } from './audio-sequence.js?v=classroom-fix-20261129';
+import { armGuidance, seedGuidance } from './guidance.js?v=classroom-fix-20261129';
 import { accountName, registeredKey, validAccountName, verifyPassword } from './accounts.js';
-import { ACCOUNT_IDS, LEGACY_STORAGE, PROFILE_STORAGE, newProfile, openProfiles, recordVocabulary, prepareScreen, openedBanks, bankProgress, vocabularyBanks } from './profiles.js?v=review-20261129';
-import { cloudRequest, openCloudProfile } from './cloud-client.js?v=review-20261129';
-import { mergeProfiles, validateProfile, lessonId } from './profile-data.js?v=review-20261129';
-import { repetitionCount } from './vocabulary.js?v=review-20261129';
+import { ACCOUNT_IDS, LEGACY_STORAGE, PROFILE_STORAGE, newProfile, openProfiles, recordVocabulary, prepareScreen, openedBanks, bankProgress, vocabularyBanks } from './profiles.js?v=classroom-fix-20261129';
+import { cloudRequest, openCloudProfile } from './cloud-client.js?v=classroom-fix-20261129';
+import { mergeProfiles, validateProfile, lessonId } from './profile-data.js?v=classroom-fix-20261129';
+import { repetitionCount } from './vocabulary.js?v=classroom-fix-20261129';
 import { classroomDay, dailyVocabulary } from './daily-sheet.js';
-import { NAV_ITEMS, readRoute, routeHash } from './navigation.js?v=review-20261129';
+import { NAV_ITEMS, readRoute, routeHash } from './navigation.js?v=classroom-fix-20261129';
 import {
   ACTIVITY, BOX_STAGES, DRILLS, STAGES, STAGE_LABELS, beginDaily, chooseTraining,
   createPlan, deferWord, follow, groupFor, judge, move, recommendation, startLesson, startVaultReview,
-} from './lesson.js?v=review-20261129';
+} from './lesson.js?v=classroom-fix-20261129';
 
 const root = document.querySelector('#classroom');
 const sidebar = document.querySelector('#sidebar');
@@ -580,7 +580,7 @@ function exercise() {
       ${coach(englishRecorded ? instruction :
         (canFollow ? '读出卡片上的单词，再按提示完成本轮。' : '看英文，说出这个词和它的中文意思。'))}
       <div class="answer-row">
-        ${aid?'<p class="playback-note">跟着示范连读两遍英文和一遍中文。</p>':['box','mixed','all','daily'].includes(s.stage)?'<p class="playback-note">请先自己读，需要示范时可点击播放。</p>':''}
+        ${aid?'<p class="playback-note">跟着示范连读两遍英文和一遍中文。</p>':['box','daily'].includes(s.stage)?'<p class="playback-note">请先自己读，需要示范时可点击播放。</p>':''}
         ${s.stage === 'screen' ? button('更换词库', 'choose-bank', 'secondary') : ''}
         ${s.stage === 'screen' ? button('结束筛词，选择本轮词数', 'finish-screen', 'secondary') : ''}
         ${s.stage === 'screen' && s.picked.length ? button('设置本轮词数 ↓', 'choose-count', 'secondary choose-count') : ''}

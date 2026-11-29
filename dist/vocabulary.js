@@ -1,4 +1,4 @@
-import { lessonGuidance, mergeGuidance } from './guidance.js?v=20261129';
+import { lessonGuidance, mergeGuidance } from './guidance.js?v=classroom-fix-20261129';
 // Round IDs are immutable: saving, importing or merging a device cannot count a round twice.
 export const vocabularyState = () => ({ version: 1, known: [], unfamiliar: [], rounds: {}, banks: [], guidance: {} });
 const idOf = lesson => lesson.id || `legacy_${lesson.startedAt}_${lesson.grade}`;
